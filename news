@@ -1,0 +1,70 @@
+export default async function handler(req, res) {
+  // Set CORS headers
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET');
+
+  const API_KEY = process.env.NEWS_API_KEY; // Your NewsAPI key (stored as secret)
+  
+  if (!API_KEY) {
+    return res.status(500).json({ error: 'API key not configured' });
+  }
+
+  try {
+    // Fetch from NewsAPI
+    const response = await fetch(
+      `https://newsapi.org/v2/top-headlines?country=us&apiKey=${API_KEY}`
+    );
+    const data = await response.json();
+
+    if (!data.articles) {
+      return res.status(500).json({ error: 'Failed to fetch news' });
+    }
+
+    // Transform into Pulse format
+    const articles = data.articles.slice(0, 12).map(article => ({
+      id: article.url,
+      category: getCategoryFromSource(article.source.name),
+      title: article.title,
+      summary: article.description || 'Read the full story for details',
+      source: article.source.name,
+      sourceUrl: article.url,
+      time: getTimeAgo(article.publishedAt),
+      featured: article.urlToImage ? true : false
+    }));
+
+    res.status(200).json({ articles });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch news', details: error.message });
+  }
+}
+
+function getCategoryFromSource(source) {
+  const categoryMap = {
+    'bbc': 'World',
+    'reuters': 'World',
+    'cnn': 'National',
+    'nytimes': 'National',
+    'techcrunch': 'Technology',
+    'wired': 'Technology',
+    'bloomberg': 'Business',
+    'cnbc': 'Business',
+    'health': 'Health'
+  };
+
+  const lower = source.toLowerCase();
+  for (const [key, cat] of Object.entries(categoryMap)) {
+    if (lower.includes(key)) return cat;
+  }
+  return 'World';
+}
+
+function getTimeAgo(timestamp) {
+  const now = new Date();
+  const then = new Date(timestamp);
+  const diff = Math.floor((now - then) / 1000);
+
+  if (diff < 60) return 'now';
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  return `${Math.floor(diff / 86400)}d ago`;
+}
